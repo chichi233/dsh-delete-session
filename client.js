@@ -902,19 +902,25 @@ window.__ModuleLoader__.load({
         let toastOff
         let settingsOff
 
-        const sidebarDeclaresMenu = () => {
+        // 0.2.2 起 `sidebar.workspaces.session.menu.item` 改由 `contextMenu.content` 里的一个条目
+        // 条件声明，只在菜单挂载期间存在；启动时 `slots.entries('sidebar.workspaces')` 看不到它。
+        // 宿主文档（dsh-cordis-client-runner 的 slot-catalog）写明 `slots.inject()` 本身负责
+        // 「等声明生效再注册、owner 重挂时重跑」，所以注入前预检插槽既多余又有害：
+        // 预检一旦落空，菜单项就永远不会注册（0.2.2 上的实际表现就是 menu=0，且短轮询补不上）。
+        // 现在只把它当观测值上报给 /api/state，不再用来决定是否注入。
+        const menuSlotVisibleEarly = () => {
           try {
-            if (typeof slots.entries !== 'function') return true
+            if (typeof slots.entries !== 'function') return false
             const entries = slots.entries('sidebar.workspaces') ?? []
             return entries.some((entry) => entry?.children?.[MENU_SLOT] !== undefined)
           } catch {
-            return true
+            return false
           }
         }
 
         const ensure = () => {
           try {
-            if (menuOff === undefined && sidebarDeclaresMenu()) {
+            if (menuOff === undefined) {
               menuOff = slots.inject(MENU_SLOT, () =>
                 slots.register(
                   {
@@ -985,7 +991,7 @@ window.__ModuleLoader__.load({
               `overlay=${overlayOff !== undefined ? 1 : 0}`,
               `toast=${toastOff !== undefined ? 1 : 0}`,
               `settings=${settingsOff !== undefined ? 1 : 0}`,
-              `menuDeclared=${sidebarDeclaresMenu() ? 1 : 0}`,
+              `menuDeclaredEarly=${menuSlotVisibleEarly() ? 1 : 0}`,
               `locale=${typeof offLocale === 'function' ? 1 : 0}`,
               `localeErr=${localeError === '' ? '-' : localeError.slice(0, 80)}`,
               `label=${t('menu.deleteSession')}`,

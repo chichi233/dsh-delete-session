@@ -121,8 +121,14 @@ Add-Type -AssemblyName Microsoft.VisualBasic
 
 ## 兼容性
 
+- `engines.dsh` = `>=0.2.0 <0.3.0`。实测：**0.2.2-rc.5（桌面端 0.2.2.0）菜单项、确认框、设置页三处入口全部挂上**；
+  0.2.0 / 0.2.1 系列可用，但 0.2.2 之前的版本走的是旧插槽时序，见下面第 2 条。
 - 依赖官方插槽 `sidebar.workspaces.session.menu.item`、`shell.overlay`、`settings.general.item`。
-  侧栏插槽不存在时插件不注册菜单项（不会报错），其余功能照常。
+  **0.2.2 改了侧栏菜单插槽的声明时机**：它不再在启动时就挂在 `sidebar.workspaces` 下，而是由
+  `contextMenu.content` 里的一个条目条件声明，只在菜单挂载期间存在（宿主 `slot-catalog.ts` 里
+  `declaredBy: "an entry in 'contextMenu.content' (client-ui-workspace), so it exists while that entry is mounted"`）。
+  因此**启动时探测该插槽必然为空**；本插件 0.3.1 起不做预检，直接 `ctx.slots.inject()` ——
+  宿主保证「声明生效时运行注册、owner 重挂时重跑」。旧写法（预检不过就跳过）在 0.2.2 上会导致菜单项永远不注册。
 - 官方服务 `sessionPersistence`、`sessions`、`sessionProjectionCache`、`spillStore` 都是可选增强项：
   有就顺手停活会话 / 清缓存 / 发事件，没有也不影响磁盘删除。只有 `webServer` 是必须的。
 - 会话目录名依赖官方 `encodeSegment` 转义规则（`.`/`..` 特判，其余非法字符转 `~XXXX`）。
@@ -152,8 +158,10 @@ factory(require) {
 - `graph.self` = `false` → 前端模块图里没有本插件，检查 profile 依赖和 `dsh.profile.bundles` 是否都写了（**不要**靠补丁层 insert）。
 - `graph.self` = `true` 但 `client.lastPingAt` 为 `null` → 前端模块加载了但 `apply()` 没跑到打点，看 `client.stage`。
 - `client.stage` = `slots-missing` → 插槽服务没就绪；0.1.2 起会自动等（`ctx.inject(['slots'])` + 5 秒轮询兜底）。
-- `client.stage` = `ui-registered menu=1,overlay=1,settings=1,menuDeclared=1,locale=1,localeErr=-,label=删除会话,lang=zh-CN` → 三个界面入口都挂上了、语言包注册成功、菜单项渲染出的是中文；某项是 `0` 说明该环节没成功，`localeErr` 写明原因。
+- `client.stage` = `ui-changed menu=1,overlay=1,toast=1,settings=1,menuDeclaredEarly=0,locale=0,localeErr=-,label=删除会话,lang=zh-CN` → 三个界面入口都挂上了、语言包注册成功、菜单项渲染出的是中文；某项是 `0` 说明该环节没成功，`localeErr` 写明原因。
+  **`menuDeclaredEarly=0` 在 0.2.2 上是正常的**：它只表示「启动探测时插槽还不在」，不代表菜单项没挂上——菜单项由 `ctx.slots.inject()` 在声明生效后才注册。判据看 `menu=1` 和 `client.stage` 是否变成 `ui-changed`。
 - 菜单里显示 `menu.deleteSession` 这类原始键 → 语言包没注册上（`locale=0`）。0.1.4 起组件自带 `guardT()` 兜底，即使注册失败也显示正常文案。
+- `localeErr` 报 `locale namespace "dsh-session-delete" already has locale "zh"` → 热更新重复注册中文包的残留，重启 DSH 消失，不影响显示。
 
 官方插槽 `sidebar.workspaces.session.menu.item` 不存在时插件会静默跳过。装完新插件必须**重启 DSH 桌面端**
 （ESM 模块缓存，热更新不会重新 import）。

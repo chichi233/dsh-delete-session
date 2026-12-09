@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1 — 2026-12-09
+
+适配 DSH **0.2.2** 的侧栏菜单插槽时序，修「重启后菜单里没有『删除会话』」。
+
+- 修：0.2.2 起 `sidebar.workspaces.session.menu.item` 不再于启动时挂载，而是由 `contextMenu.content`
+  里的一个条目条件声明、只在菜单打开期间存在。原 `sidebarDeclaresMenu()` 在 `apply()` 阶段探测必然为空，
+  守卫恒假 → `slots.inject(MENU_SLOT, …)` 永远不执行，菜单项再也不会注册（6 秒短轮询也补不上）。
+  现在去掉这个预检，直接 `ctx.slots.inject()`：宿主保证「声明生效时运行注册、owner 重挂时重跑」。
+  该函数改名为 `menuSlotVisibleEarly()`，只作为观测值上报，不再参与决策。
+- `/api/state` 的 `client.stage` 字段 `menuDeclared=` 改为 `menuDeclaredEarly=`，语义变为
+  「启动瞬间能否看到该插槽」——在 0.2.2 上恒为 `0`，属正常；判据改为 `menu=1` 且 `stage` 变为 `ui-changed`。
+- `engines.dsh` 由 `>=0.2.0` 收紧为 `>=0.2.0 <0.3.0`。
+- 已在 DSH 0.2.2-rc.5（桌面端 0.2.2.0）实测：`menu=1, overlay=1, toast=1, settings=1`，菜单项正常显示「删除会话」。
+
 ## 0.3.0 — 2026-11-10
 
 改了删除的语义：**删掉不再等于永久消失**。
